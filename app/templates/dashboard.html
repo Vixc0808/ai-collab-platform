@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}任务看板 · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <p class="eyebrow">老板只做拍板和审核</p>
+    <h1>今天让 AI 干活，<br>你只管拍板。</h1>
+    <p class="hero-sub">本地任务板、岗位库、交接记录、审批门和规则库都在这台电脑上。</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="/team">进入团队频道</a>
+      <a class="btn btn-secondary" href="/tasks/new">＋ 新建任务</a>
+      <a class="btn btn-secondary" href="/roles">查看六岗位</a>
+    </div>
+  </div>
+  <div class="hero-panel">
+    <div class="panel-row"><span>运行模式</span><strong>本地 · 127.0.0.1</strong></div>
+    <div class="panel-row"><span>岗位数</span><strong>{{ stats.role_count }}</strong></div>
+    <div class="panel-row"><span>任务总数</span><strong>{{ stats.total_tasks }}</strong></div>
+    <div class="panel-row"><span>待拍板 / 审批</span><strong>{{ stats.pending_boss }}</strong></div>
+  </div>
+</section>
+
+<section class="stats-grid">
+  <article class="stat-card">
+    <span>总任务</span>
+    <strong>{{ stats.total_tasks }}</strong>
+    <small>本机数据库累计</small>
+  </article>
+  <article class="stat-card">
+    <span>推进中</span>
+    <strong>{{ stats.active_tasks }}</strong>
+    <small>待确认、待执行、执行中、待复核</small>
+  </article>
+  <article class="stat-card accent">
+    <span>等你拍板</span>
+    <strong>{{ stats.pending_boss }}</strong>
+    <small>不批准就不往下走</small>
+  </article>
+  <article class="stat-card">
+    <span>已归档</span>
+    <strong>{{ stats.archived }}</strong>
+    <small>完成并经过老板确认</small>
+  </article>
+</section>
+
+<section class="section-card">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">最近任务</p>
+      <h2>任务看板</h2>
+    </div>
+    <a class="btn btn-secondary btn-small" href="/tasks/new">新建任务</a>
+  </div>
+  {% if tasks %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>任务</th>
+          <th>主负责人</th>
+          <th>状态</th>
+          <th>验收</th>
+          <th>更新时间</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for task in tasks %}
+        <tr>
+          <td><a class="task-link" href="/tasks/{{ task.id }}">#{{ task.id }} {{ task.title }}</a></td>
+          <td>{{ task.owner_name or "未分配" }}</td>
+          <td><span class="status status-{{ task.status }}">{{ task.status_label }}</span></td>
+          <td>{{ task.reviewer_text }}</td>
+          <td class="muted">{{ task.updated_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🗂️</div>
+    <h3>还没有任务</h3>
+    <p>先建一张任务卡，让平台帮你写清负责人、交付格式和验收标准。</p>
+    <a class="btn btn-primary" href="/tasks/new">创建第一张任务卡</a>
+  </div>
+  {% endif %}
+</section>
+
+<section class="info-grid">
+  <article class="info-card">
+    <h3>平台管什么</h3>
+    <p>把需求变成任务卡，按六岗位分工，记录交接和产物；高风险操作必须等你批准。</p>
+  </article>
+  <article class="info-card">
+    <h3>首版怎么接 AI</h3>
+    <p>豆包、DeepSeek、opencode 先用可复制的任务包手动交接；Codex 和 Claude Code 只读任务可在批准后自动执行。</p>
+  </article>
+  <article class="info-card">
+    <h3>红线</h3>
+    <p>不自动发布、不自动回私信、不自动付款、不批量扒抖音、不绕过登录验证码；云端 Bot 不接入。</p>
+  </article>
+</section>
+{% endblock %}

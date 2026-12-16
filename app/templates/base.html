@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ app_version }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  {% set current_path = request.url.path %}
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-mark">AI</span>
+      <span>
+        <strong>{{ app_name }}</strong>
+        <small>LOCAL ONLY · 127.0.0.1</small>
+      </span>
+    </a>
+    <nav class="nav">
+      <a href="/team" class="nav-link {% if current_path.startswith('/team') %}active{% endif %}">团队频道</a>
+      <a href="/" class="nav-link {% if current_path == '/' %}active{% endif %}">任务看板</a>
+      <a href="/recycle-bin" class="nav-link {% if current_path.startswith('/recycle-bin') %}active{% endif %}">回收站</a>
+      <a href="/roles" class="nav-link {% if current_path.startswith('/roles') %}active{% endif %}">岗位库</a>
+      <a href="/tasks/new" class="nav-link {% if current_path == '/tasks/new' %}active{% endif %}">新建任务</a>
+      <a href="/settings" class="nav-link {% if current_path.startswith('/settings') %}active{% endif %}">设置</a>
+    </nav>
+    <span class="local-badge">本地运行</span>
+  </header>
+
+  <main class="page-shell">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <span>{{ app_name }} v{{ app_version }}</span>
+    <span>数据只存在本机 `data/platform.db` · 不部署云端 · 不设云端 Bot</span>
+  </footer>
+  <div id="appModal" class="modal-overlay" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="appModalTitle">
+      <h3 id="appModalTitle"></h3>
+      <p id="appModalMessage" class="modal-message"></p>
+      <div id="appModalInputWrap" class="modal-input-wrap">
+        <label id="appModalLabel" for="appModalInput"></label>
+        <input id="appModalInput" autocomplete="off">
+        <p id="appModalHint" class="hint"></p>
+      </div>
+      <div class="modal-actions">
+        <button id="appModalCancel" class="btn btn-secondary" type="button">取消</button>
+        <button id="appModalConfirm" class="btn btn-primary" type="button">确认</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/static/app.js?v={{ app_version }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

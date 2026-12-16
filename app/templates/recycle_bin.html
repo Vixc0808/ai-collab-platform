@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}回收站 · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="page-head compact">
+  <div>
+    <p class="eyebrow">回收站 · 可恢复</p>
+    <h1>删掉的任务先放这里。</h1>
+    <p class="hero-sub">移入回收站的任务不再出现在看板，恢复后回到原来的状态；永久删除不可恢复，必须输入任务标题确认。</p>
+  </div>
+  <a class="btn btn-secondary" href="/">返回任务看板</a>
+</section>
+
+<section class="security-note">
+  <strong>删除说明</strong>
+  <ul>
+    <li>移入回收站：只隐藏任务并保留全部记录，可随时恢复。</li>
+    <li>永久删除：会删除数据库里的任务、时间线、任务包和交付记录；磁盘上的外部文件不会自动删除。</li>
+  </ul>
+</section>
+
+<section class="section-card">
+  <div class="section-head">
+    <div><p class="eyebrow">已删除任务</p><h2>回收站列表</h2></div>
+    <span class="pill">{{ tasks|length }} 个任务</span>
+  </div>
+  {% if tasks %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>任务</th><th>主负责人</th><th>原状态</th><th>移入时间</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+        {% for task in tasks %}
+        <tr>
+          <td><strong>#{{ task.id }} {{ task.title }}</strong></td>
+          <td>{{ task.owner_name or "未分配" }}</td>
+          <td><span class="status status-{{ task.status }}">{{ task.status_label }}</span></td>
+          <td class="muted">{{ task.deleted_at }}</td>
+          <td class="trash-actions">
+            <button class="btn btn-secondary btn-small" onclick="restoreTask({{ task.id }})">恢复</button>
+            <button class="btn btn-danger btn-small" data-id="{{ task.id }}" data-title="{{ task.title }}" onclick="purgeTask(this)">永久删除</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🗑️</div>
+    <h3>回收站是空的</h3>
+    <p>在任务详情里点“移入回收站”的任务会出现在这里。</p>
+    <a class="btn btn-primary" href="/">返回任务看板</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+async function restoreTask(taskId) {
+  const res = await postJson('/api/tasks/' + taskId + '/restore', {});
+  if (!res.ok) { showToast(res.data.detail || '恢复失败', true); return; }
+  showToast('任务已恢复，回到原状态');
+  setTimeout(() => window.location.reload(), 250);
+}
+
+async function purgeTask(button) {
+  const taskId = button.dataset.id;
+  const title = button.dataset.title;
+  const typed = await openAppConfirm({
+    title: '永久删除任务',
+    message: '永久删除不可恢复。请输入完整任务标题确认：' + title,
+    inputLabel: '输入完整任务标题',
+    placeholder: title,
+    hint: '必须与任务标题完全一致，确认按钮才会启用。',
+    expectedInput: title,
+    confirmText: '永久删除',
+    danger: true
+  });
+  if (typed === null) return;
+  if (typed.trim() !== title) {
+    showToast('标题不匹配，未删除', true);
+    return;
+  }
+  const res = await postJson('/api/tasks/' + taskId + '/purge', {confirm_title: typed.trim()});
+  if (!res.ok) { showToast(res.data.detail || '永久删除失败', true); return; }
+  showToast('任务已永久删除');
+  setTimeout(() => window.location.reload(), 250);
+}
+</script>
+{% endblock %}

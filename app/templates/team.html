@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}团队频道 · {{ app_name }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/team.css?v={{ app_version }}">{% endblock %}
+{% block content %}
+<section class="team-shell">
+  <aside class="team-sidebar">
+    <div class="studio-brand">
+      <span class="studio-kicker">AI STUDIO · LOCAL TEAM</span>
+      <h1>我的 AI 团队</h1>
+      <p>六位同事都在这儿。点头像，或直接 @。</p>
+    </div>
+
+    <div class="roster-label">
+      <span>六位同事</span>
+      <span class="roster-hint">点一下可 @ 他</span>
+    </div>
+    <div class="roster-grid">
+      {% for role in roles %}
+      <button type="button" class="member-card" style="--accent: {{ role.accent }}"
+              data-role-key="{{ role.key }}" data-role-name="{{ role.name }}" data-role-handle="{{ role.handle }}"
+              onclick="mentionRole('{{ role.key }}')">
+        <span class="member-avatar"><img src="{{ role.avatar }}" alt="{{ role.name }} 头像"></span>
+        <span class="member-copy">
+          <strong>{{ role.name }}</strong>
+          <small>{{ role.role_title }}</small>
+          <em>{{ role.handle }}</em>
+        </span>
+        <span class="member-count" title="在频道里被点名次数">{{ role.mention_count }}</span>
+      </button>
+      {% endfor %}
+    </div>
+
+    <div class="sidebar-foot">
+      <span class="local-dot"></span>
+      <div><strong>本地频道</strong><span>消息只保存在这台电脑</span></div>
+    </div>
+  </aside>
+
+  <section class="chat-panel">
+    <header class="chat-head">
+      <div>
+        <span class="chat-channel"># 团队频道</span>
+        <h2>有事直接 @，想聊就聊。</h2>
+      </div>
+      <div class="stack-avatars" aria-label="六位团队成员">
+        {% for role in roles %}<img src="{{ role.avatar }}" alt="{{ role.name }}" title="{{ role.name }} · {{ role.role_title }}">{% endfor %}
+      </div>
+    </header>
+
+    <div id="chatFeed" class="chat-feed" aria-live="polite">
+      <div id="emptyState" class="chat-empty">
+        <div class="empty-team">
+          {% for role in roles %}<img src="{{ role.avatar }}" alt="{{ role.name }}">{% endfor %}
+        </div>
+        <h3>频道开好了，先 @ 一位同事吧</h3>
+        <div class="empty-role-chips">
+          <button type="button" class="empty-role-chip empty-role-chip-all" onclick="mentionAll()">
+            <img src="/static/avatars/all.svg" alt=""><span>@所有人</span>
+          </button>
+          {% for role in roles %}
+          <button type="button" class="empty-role-chip" onclick="mentionRole('{{ role.key }}')">
+            <img src="{{ role.avatar }}" alt=""><span>{{ role.handle }}</span>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="composer-area">
+      <div id="mentionMenu" class="mention-menu" hidden role="listbox" aria-label="选择要 @ 的成员"></div>
+      <div class="quick-starters">
+        <button type="button" onclick="mentionAll()">@所有人 · 六位都回</button>
+        <button type="button" onclick="useStarter('@豆包 陪我聊两句，今天有点累')">@豆包 · 随便聊聊</button>
+        <button type="button" onclick="useStarter('@DeepSeek 我有个想法，帮我一起捋一捋')">@DeepSeek · 聊聊想法</button>
+        <button type="button" onclick="useStarter('@opencode 这个技术方案你建议怎么做')">@opencode · 聊方案</button>
+        <button type="button" onclick="useStarter('@Claude Code 这段代码你怎么看')">@Claude Code · 聊代码</button>
+        <button type="button" onclick="useStarter('@Codex 帮我看看这个抖音链接怎么整理')">@Codex · 抖音采集</button>
+        <button type="button" onclick="useStarter('@平台调度 现在看板什么情况')">@平台调度 · 看进度</button>
+      </div>
+      <div class="composer-box">
+        <textarea id="messageInput" rows="1" placeholder="输入消息，@谁谁本人回复。Enter 发送，Shift+Enter 换行"></textarea>
+        <button id="sendButton" class="send-button" type="button">
+          <span>发送</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12L20 4L15 20L11 13L4 12Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="composer-meta">
+        <span id="mentionStatus">未点名</span>
+        <span>@谁谁本人回复 · 普通消息只留档</span>
+      </div>
+    </div>
+  </section>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+window.TEAM_ROLES = {{ roles | tojson }};
+window.INITIAL_MESSAGES = {{ messages | tojson }};
+window.INITIAL_JOBS = {{ active_jobs | tojson }};
+</script>
+<script src="/static/team.js?v={{ app_version }}"></script>
+{% endblock %}

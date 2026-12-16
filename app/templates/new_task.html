@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}新建任务 · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="page-head compact">
+  <div>
+    <p class="eyebrow">任务卡</p>
+    <h1>把需求说清楚，平台帮你派活。</h1>
+    <p class="hero-sub">先写大白话就行；负责人、交付格式和验收标准可以边用边改。</p>
+  </div>
+  <a class="btn btn-secondary" href="/">返回看板</a>
+</section>
+
+<form id="taskForm" class="form-card">
+  <div class="form-row">
+    <label for="title">任务标题 <span class="required">*</span></label>
+    <input id="title" name="title" required maxlength="120" placeholder="例：把这条抖音视频整理成文字稿和摘要">
+  </div>
+
+  <div class="form-row">
+    <label for="description">任务需求 <span class="required">*</span></label>
+    <textarea id="description" name="description" rows="5" required placeholder="用大白话写清：要做什么、给谁看、什么时候要、有没有不能碰的东西。"></textarea>
+  </div>
+
+  <div class="form-grid two">
+    <div class="form-row">
+      <label for="template_key">任务模板</label>
+      <select id="template_key" name="template_key">
+        {% for item in templates_list %}<option value="{{ item.key }}">{{ item.label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="priority">优先级</label>
+      <select id="priority" name="priority">
+        <option value="normal">普通</option>
+        <option value="high">高</option>
+        <option value="low">低</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="form-grid two">
+    <div class="form-row">
+      <label for="owner_role_id">主负责人 <span class="required">*</span></label>
+      <select id="owner_role_id" name="owner_role_id" required>
+        <option value="">请选择岗位</option>
+        {% for role in roles %}<option value="{{ role.id }}" data-key="{{ role.key }}">{{ role.name }} · {{ role.role_title }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="reviewer_role_id">独立复核岗位（可不选）</label>
+      <select id="reviewer_role_id" name="reviewer_role_id">
+        <option value="">只由老板最终验收</option>
+        {% for role in roles %}<option value="{{ role.id }}" data-key="{{ role.key }}">{{ role.name }} · {{ role.role_title }}</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <div class="form-row">
+    <label for="output_format">交付格式</label>
+    <input id="output_format" name="output_format" placeholder="例：Markdown 报告，先结论后依据；附原始文件路径和来源。">
+  </div>
+
+  <div class="form-row">
+    <label for="acceptance_criteria">验收标准</label>
+    <textarea id="acceptance_criteria" name="acceptance_criteria" rows="3" placeholder="例：有来源和时间；字幕不能乱编；未确认的地方标“待核实”。"></textarea>
+  </div>
+
+  <div class="form-grid two">
+    <div class="form-row">
+      <label for="out_of_scope">不做什么（可选）</label>
+      <input id="out_of_scope" name="out_of_scope" placeholder="例：不改原素材、不对外发布、不调用付费模型。">
+    </div>
+    <div class="form-row">
+      <label for="cost_limit">成本 / 额度上限（可选）</label>
+      <input id="cost_limit" name="cost_limit" placeholder="例：只用免费额度，最多 5 分钟。">
+    </div>
+  </div>
+
+  <div class="form-grid two">
+    <div class="form-row">
+      <label for="stop_condition">停止条件（可选）</label>
+      <input id="stop_condition" name="stop_condition" placeholder="例：额度不足 / 找不到素材就停下来问。">
+    </div>
+    <div class="form-row">
+      <label for="context_refs">上下文引用（可选）</label>
+      <input id="context_refs" name="context_refs" placeholder="例：任务 #4、docs/轻量蒸馏-v0.1.md。">
+    </div>
+  </div>
+
+  <div class="form-row">
+    <label class="checkbox-card">
+      <input id="plan_required" type="checkbox" checked>
+      <span>先提交计划并由老板批准，再开始执行</span>
+    </label>
+  </div>
+
+  <div class="form-row">
+    <label>这个任务会不会碰到这些审批门？</label>
+    <div class="checkbox-grid">
+      {% for flag in risk_flags %}
+      <label class="checkbox-card">
+        <input type="checkbox" name="risk_flags" value="{{ flag.key }}">
+        <span>{{ flag.label }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <p class="hint">勾选后，平台会把这些动作标成高风险；首版里碰到这些标记需要老板明确点头。</p>
+  </div>
+
+  <div class="form-row">
+    <label for="workspace_path">工作目录（可选）</label>
+    <input id="workspace_path" name="workspace_path" placeholder="默认只在平台 data\runs\任务编号 下干活；需要改别的目录先写清路径。">
+  </div>
+
+  <div class="form-actions">
+    <a class="btn btn-secondary" href="/">取消</a>
+    <button class="btn btn-primary" type="submit">创建任务卡</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+const taskForm = document.getElementById('taskForm');
+const query = new URLSearchParams(window.location.search);
+if (query.get('title')) document.getElementById('title').value = query.get('title');
+if (query.get('description')) document.getElementById('description').value = query.get('description');
+if (query.get('template_key')) document.getElementById('template_key').value = query.get('template_key');
+const ownerKey = query.get('owner_key');
+if (ownerKey) {
+  const option = Array.from(document.querySelectorAll('#owner_role_id option')).find(item => item.dataset.key === ownerKey);
+  if (option) option.selected = true;
+}
+taskForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const owner = document.getElementById('owner_role_id').value;
+  const reviewer = document.getElementById('reviewer_role_id').value;
+  const payload = {
+    title: document.getElementById('title').value.trim(),
+    description: document.getElementById('description').value.trim(),
+    template_key: document.getElementById('template_key').value,
+    owner_role_id: Number(owner),
+    reviewer_role_id: reviewer ? Number(reviewer) : null,
+    priority: document.getElementById('priority').value,
+    risk_flags: Array.from(document.querySelectorAll('input[name="risk_flags"]:checked')).map(el => el.value),
+    output_format: document.getElementById('output_format').value.trim(),
+    acceptance_criteria: document.getElementById('acceptance_criteria').value.trim(),
+    workspace_path: document.getElementById('workspace_path').value.trim(),
+    out_of_scope: document.getElementById('out_of_scope').value.trim(),
+    cost_limit: document.getElementById('cost_limit').value.trim(),
+    stop_condition: document.getElementById('stop_condition').value.trim(),
+    context_refs: document.getElementById('context_refs').value.trim(),
+    plan_required: document.getElementById('plan_required').checked
+  };
+  const res = await postJson('/api/tasks', payload);
+  if (!res.ok) {
+    showToast(res.data.detail || '创建任务失败', true);
+    return;
+  }
+  window.location.href = '/tasks/' + res.data.id;
+});
+</script>
+{% endblock %}

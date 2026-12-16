@@ -1,0 +1,14 @@
+.venv/
+data/
+tools/
+mobile/
+models/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+*.dpapi
+*.db
+*.sqlite3
+*.log
+*.zip

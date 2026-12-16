@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}模型接入设置 · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="page-head compact">
+  <div>
+    <p class="eyebrow">模型接入 · 只存本机</p>
+    <h1>把 DeepSeek、豆包文本和免费图像模型接进来。</h1>
+    <p class="hero-sub">DeepSeek 负责方案质检；豆包免费文本模型负责文案、图像创意和提示词；免费 Seedream 图像模型供 Codex 出图；视频生成保持停用。密钥使用 Windows DPAPI 加密，只保存在本机。</p>
+  </div>
+</section>
+
+<div class="security-note">
+  <strong>安全规则</strong>
+  <ul>
+    <li>API Key 不要发在聊天里，也不要写进共享记忆；只在这个本机设置页输入。</li>
+    <li>保存后密钥不会回显，不会写入数据库、日志或页面源码；留空表示保留原密钥。</li>
+    <li>模型名称 / 接入点 ID 以官方控制台实际显示为准；不确定就先空着，填好告诉我后我来做最小联通测试。</li>
+  </ul>
+</div>
+
+<form id="settingsForm">
+  <div class="settings-grid">
+    <section class="provider-card">
+      <div class="provider-head">
+        <div class="provider-title"><img src="/static/avatars/official/deepseek.png" alt=""><div><h2>DeepSeek</h2><p>方案与质检岗 / 总参</p></div></div>
+        <span id="deepseek-status" class="pill">检查中…</span>
+      </div>
+      <div class="form-row">
+        <label for="ds-key">DeepSeek API Key</label>
+        <input id="ds-key" type="password" autocomplete="off" placeholder="加载中…">
+      </div>
+      <div class="form-row">
+        <label for="ds-url">Base URL</label>
+        <input id="ds-url" placeholder="https://api.deepseek.com">
+      </div>
+      <div class="form-grid two">
+        <div class="form-row">
+          <label for="ds-chat">聊天 / 通用模型 ID</label>
+          <input id="ds-chat" placeholder="以官方控制台为准">
+        </div>
+        <div class="form-row">
+          <label for="ds-reasoner">推理 / 质检模型 ID（可选）</label>
+          <input id="ds-reasoner" placeholder="没有就留空">
+        </div>
+      </div>
+      <p class="hint">官方入口：<a class="inline-link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">platform.deepseek.com/api_keys</a></p>
+    </section>
+
+    <section class="provider-card">
+      <div class="provider-head">
+        <div class="provider-title"><img src="/static/avatars/official/doubao.png" alt=""><div><h2>豆包 / 火山方舟</h2><p>文本给豆包创意；Seedream 图像模型给 Codex 出图；视频停用</p></div></div>
+        <span id="doubao-status" class="pill">检查中…</span>
+      </div>
+      <div class="form-row">
+        <label for="db-key">火山方舟 API Key</label>
+        <input id="db-key" type="password" autocomplete="off" placeholder="加载中…">
+      </div>
+      <div class="form-row">
+        <label for="db-url">Base URL</label>
+        <input id="db-url" placeholder="https://ark.cn-beijing.volces.com/api/v3">
+      </div>
+      <div class="form-row">
+        <label for="db-chat">文本 / 内容模型或接入点 ID</label>
+        <input id="db-chat" placeholder="填文本 Model ID 或 ep- 接入点 ID，不要填中文展示名">
+      </div>
+      <div class="form-row">
+        <label for="db-image">图像生成模型或接入点 ID（免费 Seedream）</label>
+        <input id="db-image" placeholder="如 doubao-seedream-4-0-260415 或免费 Seedream 的 ep- 接入点 ID">
+      </div>
+      <div class="form-row">
+        <label for="db-quota-mode">豆包额度模式</label>
+        <select id="db-quota-mode">
+          <option value="free_only">只用免费额度（默认，额度用完就停）</option>
+          <option value="paid_allowed">允许付费额度</option>
+        </select>
+        <p class="hint">豆包 App 的免费次数和火山方舟 API 的免费额度不是同一套；免费模式下，平台只在你指定且有免费额度的模型/接入点里调用，额度用完就停，不自动切付费。</p>
+      </div>
+      <p class="hint">官方入口：<a class="inline-link" href="https://console.volcengine.com/ark" target="_blank" rel="noopener">console.volcengine.com/ark</a>（以控制台显示的免费额度和模型为准）</p>
+    </section>
+  </div>
+
+  <div class="form-actions settings-actions">
+    <a class="btn btn-secondary" href="/team">返回团队频道</a>
+    <button class="btn btn-primary" type="submit">加密保存到本机</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+const field = id => document.getElementById(id);
+
+function applySettings(data) {
+  const ds = data.deepseek || {};
+  const db = data.doubao || {};
+  field('ds-url').value = ds.base_url || '';
+  field('ds-chat').value = ds.chat_model || '';
+  field('ds-reasoner').value = ds.reasoner_model || '';
+  field('db-url').value = db.base_url || '';
+  field('db-chat').value = db.chat_model || '';
+  field('db-image').value = db.image_model || '';
+  field('db-quota-mode').value = db.quota_mode === 'paid_allowed' ? 'paid_allowed' : 'free_only';
+
+  const dsStatus = field('deepseek-status');
+  dsStatus.textContent = ds.configured ? '已配置' : '未配置';
+  dsStatus.className = 'pill ' + (ds.configured ? 'success-pill' : '');
+  field('ds-key').placeholder = ds.configured ? '已加密保存，留空表示不修改' : '请输入 DeepSeek API Key';
+
+  const dbStatus = field('doubao-status');
+  dbStatus.textContent = db.configured ? '已配置' : '未配置';
+  dbStatus.className = 'pill ' + (db.configured ? 'success-pill' : '');
+  field('db-key').placeholder = db.configured ? '已加密保存，留空表示不修改' : '请输入火山方舟 API Key';
+}
+
+async function loadSettings() {
+  try {
+    const res = await fetch('/api/settings');
+    if (!res.ok) throw new Error('加载失败');
+    applySettings(await res.json());
+  } catch (error) {
+    showToast('读取设置失败：' + error.message, true);
+  }
+}
+
+field('settingsForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const payload = {
+    deepseek: {
+      api_key: field('ds-key').value.trim(),
+      base_url: field('ds-url').value.trim(),
+      chat_model: field('ds-chat').value.trim(),
+      reasoner_model: field('ds-reasoner').value.trim()
+    },
+    doubao: {
+      api_key: field('db-key').value.trim(),
+      base_url: field('db-url').value.trim(),
+      chat_model: field('db-chat').value.trim(),
+      image_model: field('db-image').value.trim(),
+      quota_mode: field('db-quota-mode').value
+    }
+  };
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '保存失败');
+    field('ds-key').value = '';
+    field('db-key').value = '';
+    applySettings(data);
+    showToast('已加密保存到本机，密钥不会回显');
+  } catch (error) {
+    showToast('保存失败：' + error.message, true);
+  }
+});
+
+loadSettings();
+</script>
+{% endblock %}

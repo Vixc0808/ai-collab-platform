@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #000; }
+  .grid { display: grid; grid-template-columns: repeat(3, 256px); grid-template-rows: repeat(2, 256px); }
+  .tile { width: 256px; height: 256px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .platform { background: #ffffff; }
+  .deepseek { background: #eef3ff; }
+  .doubao { background: #e3f1ff; }
+  .opencode { background: #131010; }
+  .claude { background: #fbf1e8; }
+  .codex { background: #0f172a; }
+  img { display: block; object-fit: contain; }
+  .platform img { width: 220px; height: 220px; }
+  .deepseek img { width: 220px; height: 220px; }
+  .doubao img { width: 216px; height: 216px; border-radius: 50%; }
+  .opencode img { width: 190px; height: 190px; }
+  .claude img { width: 190px; height: 190px; }
+  .codex img { width: 222px; height: 222px; }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <div class="tile platform"><img src="official-icons/platform_dispatcher.png" alt=""></div>
+    <div class="tile deepseek"><img src="official-icons/raw/deepseek_preview.png" alt=""></div>
+    <div class="tile doubao"><img src="official-icons/raw/doubao_large.png" alt=""></div>
+    <div class="tile opencode"><img src="official-icons/raw/opencode.svg" alt=""></div>
+    <div class="tile claude"><img src="official-icons/raw/claude.svg" alt=""></div>
+    <div class="tile codex"><img src="official-icons/raw/openai.svg" alt=""></div>
+  </div>
+</body>
+</html>

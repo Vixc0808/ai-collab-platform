@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}岗位库 · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow">岗位说明书 v1.0 · 已定稿</p>
+    <h1>六个岗位，各管一段。</h1>
+    <p class="hero-sub">一个任务只有一个主负责人和一个验收人；老板保留最终拍板权。</p>
+  </div>
+  <a class="btn btn-secondary" href="/tasks/new">按岗位建任务</a>
+</section>
+
+<section class="roles-grid">
+  {% for role in roles %}
+  <article class="role-card">
+    <div class="role-card-top">
+      <span class="role-index">{{ "%02d"|format(role.sort_order) }}</span>
+      <span class="pill">{{ role.kind }}</span>
+    </div>
+    <h2>{{ role.name }}</h2>
+    <p class="role-title">{{ role.role_title }}</p>
+    <p class="role-summary">{{ role.summary }}</p>
+    <div class="role-meta"><span>上班方式</span>{{ role.work_mode }}</div>
+    <div class="role-block">
+      <h4>主要干什么</h4>
+      <ul>
+        {% for item in role.responsibilities.split('\n') %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+    <div class="role-block boundary">
+      <h4>不干什么</h4>
+      <ul>
+        {% for item in role.boundaries.split('\n') %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+    <p class="role-footer">默认验收：{{ role.default_reviewer }}</p>
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}

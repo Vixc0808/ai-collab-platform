@@ -1,0 +1,474 @@
+{% extends "base.html" %}
+{% block title %}任务 #{{ task.id }} · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="task-head">
+  <div>
+    <a class="back-link" href="/">← 返回任务看板</a>
+    <div class="task-title-row">
+      <h1>#{{ task.id }} {{ task.title }}</h1>
+      <span class="status status-{{ task.status }}">{{ task.status_label }}</span>
+    </div>
+    <p class="hero-sub">{{ template_labels.get(task.template_key, task.template_key) }} · 创建于 {{ task.created_at }}</p>
+  </div>
+  <div class="action-row">
+    {% for action in actions %}
+    <button class="btn {% if action.action in ['reject', 'return_to_owner'] %}btn-danger{% elif action.to_status == 'archived' %}btn-primary{% else %}btn-secondary{% endif %}"
+            data-action="{{ action.action }}" data-label="{{ action.label }}"
+            data-needs-reason="{{ '1' if action.action in ['reject', 'return_to_owner'] else '0' }}"
+            onclick="doTransition(this)">{{ action.label }}</button>
+    {% endfor %}
+    {% if task.status == 'archived' %}<span class="pill success-pill">已归档</span>{% endif %}
+    {% if auto_worker_available and task.status == 'in_progress' and not has_running_run %}
+    <button class="btn btn-primary" onclick="runDoubao()">{{ worker_button_label }}</button>
+    {% endif %}
+    {% if has_running_run %}<span class="pill">{{ worker_label }}执行中…</span>{% endif %}
+    <button class="btn btn-danger" onclick="moveToTrash()">移入回收站</button>
+  </div>
+</section>
+
+{% if media_disabled %}
+<div class="security-note">
+  <strong>视频生成已按要求停用</strong>
+  <div>当前只支持文字和免费 Seedream 图像任务，不会调用视频模型；可以把任务改成“生成图片/封面/头像”等图片需求。</div>
+</div>
+{% endif %}
+
+{% if auto_worker_available and not doubao_ready %}
+<div class="security-note">
+  <strong>{{ worker_label }} 的方舟模型 API 还没配置完整，无法真正执行</strong>
+  <div>请先到 <a class="inline-link" href="/settings">设置</a> 填写方舟 API Key 和 {{ doubao_required_label }}（免费额度模式下只填有免费额度的模型）。配置后“开始执行”或“{{ worker_button_label }}”才会真正调用模型。</div>
+</div>
+{% endif %}
+
+{% if actions %}
+<div class="reason-bar">
+  <label for="transition-message">流转说明（打回/退回时必须写原因，其他操作可选）</label>
+  <input id="transition-message" placeholder="例：选题依据不足，下次要附对标链接和拍摄时长。">
+</div>
+{% endif %}
+
+<div class="detail-grid">
+  <div class="detail-main">
+    <section class="section-card">
+      <div class="section-head"><div><p class="eyebrow">任务卡</p><h2>需求与验收</h2></div></div>
+      <dl class="detail-list">
+        <div><dt>任务需求</dt><dd class="pre-line">{{ task.description }}</dd></div>
+        <div><dt>主负责人</dt><dd>{{ task.owner_name or "未分配" }} <span class="muted">{{ task.owner_title or "" }}</span></dd></div>
+        <div><dt>验收人</dt><dd>{{ task.reviewer_text }}</dd></div>
+        <div><dt>交付格式</dt><dd class="pre-line">{{ task.output_format or "未填写：按平台默认格式交付" }}</dd></div>
+        <div><dt>验收标准</dt><dd class="pre-line">{{ task.acceptance_criteria or "未填写：结果可核对、来源清楚、未完成项明确标注" }}</dd></div>
+        <div><dt>风险标记</dt><dd>
+          {% if task.risk_flags %}{% for flag in task.risk_flags %}<span class="risk-chip">{{ risk_label_map.get(flag, flag) }}</span>{% endfor %}{% else %}<span class="muted">无特殊标记，默认红线仍生效</span>{% endif %}
+        </dd></div>
+        <div><dt>工作目录</dt><dd class="mono">{{ task.workspace_path or "默认：data\\runs\\" ~ task.id }}</dd></div>
+        {% if task.plan_required %}<div><dt>计划门</dt><dd>执行前需要先让老板批准计划</dd></div>{% endif %}
+        {% if task.out_of_scope %}<div><dt>不做什么</dt><dd class="pre-line">{{ task.out_of_scope }}</dd></div>{% endif %}
+        {% if task.cost_limit %}<div><dt>成本 / 额度上限</dt><dd class="pre-line">{{ task.cost_limit }}</dd></div>{% endif %}
+        {% if task.stop_condition %}<div><dt>停止条件</dt><dd class="pre-line">{{ task.stop_condition }}</dd></div>{% endif %}
+        {% if task.context_refs %}<div><dt>上下文引用</dt><dd class="pre-line">{{ task.context_refs }}</dd></div>{% endif %}
+      </dl>
+    </section>
+
+    {% if is_local_template %}
+    <section class="section-card">
+      <div class="section-head">
+        <div><p class="eyebrow">本地媒体工作流</p><h2>运行</h2></div>
+      </div>
+      <div class="side-form">
+        <label for="localAction">动作</label>
+        <select id="localAction" onchange="updateLocalDefaults()">
+          {% for spec in local_workflow_specs %}
+          <option value="{{ spec.key }}" data-default='{{ spec.default_params|tojson }}' data-requires-input="{{ '1' if spec.requires_input else '0' }}">{{ spec.label }}</option>
+          {% endfor %}
+        </select>
+        <label for="localInput">输入素材（只读）</label>
+        <input id="localInput" value="{{ task.workspace_path or '' }}" placeholder="填源文件路径，例如 .\素材\原片.mp4">
+        <label for="localParams">参数（JSON）</label>
+        <textarea id="localParams" class="code-box" rows="4">{{ local_workflow_specs[0].default_params|tojson }}</textarea>
+        <label class="checkbox-card"><input id="localDryRun" type="checkbox"><span>只预演，不生成媒体成品</span></label>
+        <button class="btn btn-primary" onclick="runLocalWorkflow()" {% if task.status != 'in_progress' or has_running_run %}disabled{% endif %}>运行本地工作流</button>
+      </div>
+      <p class="hint">{% if task.status != 'in_progress' %}先推进到“执行中”，计划门与审批门通过后再运行。{% else %}源素材保持只读，所有结果写入任务自己的运行目录。{% endif %}</p>
+      {% set tool_labels = {'ffmpeg': 'ffmpeg', 'ffprobe': 'ffprobe', 'auto_editor': 'auto-editor', 'losslesscut': 'LosslessCut', 'shotcut': 'Shotcut', 'kdenlive': 'Kdenlive', 'blender': 'Blender', 'faster_whisper': 'faster-whisper', 'rembg': 'rembg', 'upscayl': 'Upscayl'} %}
+      <div class="tool-strip">
+        {% for key, label in tool_labels.items() %}
+        <span class="pill {% if local_tools[key].available %}success-pill{% else %}tool-off{% endif %}">{{ label }}</span>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="section-card">
+      <div class="section-head">
+        <div><p class="eyebrow">计划先行</p><h2>执行计划与最小上下文</h2></div>
+        <button class="btn btn-secondary btn-small" onclick="buildContext()">刷新最小上下文</button>
+      </div>
+      {% if task.plans %}
+      <div class="workflow-list">
+        {% for plan in task.plans %}
+        <div class="side-item">
+          <strong>计划 #{{ plan.id }}</strong>
+          <span class="pill">{{ plan_status_labels.get(plan.status, plan.status) }}</span>
+          <div class="small muted">{{ plan.created_by }} · {{ plan.created_at }}{% if plan.review_note %} · {{ plan.review_note }}{% endif %}</div>
+          <div class="pre-line small">{{ plan.content }}</div>
+          {% if plan.status == 'draft' %}
+          <div class="field-actions">
+            <button class="btn btn-primary btn-small" onclick="decidePlan({{ plan.id }}, 'approved')">批准计划</button>
+            <button class="btn btn-danger btn-small" onclick="decidePlan({{ plan.id }}, 'rejected')">驳回</button>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<p class="muted">还没有计划。</p>{% endif %}
+      <div class="side-form">
+        <label for="planInput">新计划</label>
+        <textarea id="planInput" rows="4" placeholder="范围、步骤、验证方式、风险与停止条件。"></textarea>
+        <button class="btn btn-secondary btn-small" onclick="savePlan()">保存计划草稿</button>
+      </div>
+      <label for="contextBox" class="small muted">最小上下文包</label>
+      <textarea id="contextBox" class="code-box" rows="7" readonly placeholder="点击“刷新最小上下文”生成。">{{ task.context_snapshots[0].content if task.context_snapshots else "" }}</textarea>
+    </section>
+
+    <section class="section-card">
+      <div class="section-head">
+        <div><p class="eyebrow">手动交接</p><h2>给岗位的任务包</h2></div>
+        <button class="btn btn-secondary btn-small" onclick="generatePacket()">生成 / 刷新任务包</button>
+      </div>
+      <p class="hint">复制给 DeepSeek、豆包、opencode 或 Claude Code 的写入型任务；它们的结果贴回下面的交付区。</p>
+      <textarea id="packetBox" class="code-box" rows="13" readonly placeholder="点“生成 / 刷新任务包”，平台会按岗位职责和任务卡自动写好可复制的提示包。">{{ task.packets[0].content if task.packets else "" }}</textarea>
+      <div class="field-actions"><button class="btn btn-secondary btn-small" onclick="copyPacket()">复制任务包</button></div>
+    </section>
+
+    <section class="section-card">
+      <div class="section-head">
+        <div><p class="eyebrow">追踪</p><h2>执行轨迹</h2></div>
+      </div>
+      <details>
+        <summary>查看 {{ task.trace_spans|length }} 条追踪记录</summary>
+        {% if task.trace_spans %}
+        <ol class="timeline">
+          {% for span in task.trace_spans %}
+          <li>
+            <span class="timeline-dot"></span>
+            <div><div class="timeline-meta">{{ span.started_at }} · {{ span.kind }} / {{ span.name }} · {{ span.actor }} · {{ span.status }}</div>
+            <div class="timeline-message small muted">trace {{ span.trace_id }}{% if span.duration_ms %} · {{ span.duration_ms }} ms{% endif %}</div></div>
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}<p class="muted">还没有追踪记录。</p>{% endif %}
+      </details>
+    </section>
+
+    <section class="section-card">
+      <div class="section-head"><div><p class="eyebrow">交接记录</p><h2>时间线</h2></div></div>
+      {% if task.events %}
+      <ol class="timeline">
+        {% for event in task.events %}
+        <li>
+          <span class="timeline-dot"></span>
+          <div><div class="timeline-meta">{{ event.created_at }} · {{ event.actor }} · {{ event.event_type }}</div>
+          <div class="timeline-message">{{ event.message }}</div></div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="muted">还没有记录。</p>{% endif %}
+    </section>
+  </div>
+
+  <aside class="detail-side">
+    <section class="section-card compact-card">
+      <p class="eyebrow">人工确认</p>
+      <h2>审批门</h2>
+      {% if task.approvals %}
+        {% for item in task.approvals %}
+        <div class="side-item">
+          <strong>{{ risk_label_map.get(item.gate_type, item.gate_type) }}</strong>
+          <span class="pill">{{ approval_status_labels.get(item.status, item.status) }}</span>
+          <div class="small muted">{{ item.requested_by }} · {{ item.created_at }}</div>
+          <p>{{ item.reason }}</p>
+          {% if item.decision_note %}<p class="small muted">决定说明：{{ item.decision_note }}</p>{% endif %}
+          {% if item.status == 'pending' %}
+          <div class="field-actions">
+            <button class="btn btn-primary btn-small" onclick="decideApproval({{ item.id }}, 'approved')">批准</button>
+            <button class="btn btn-danger btn-small" onclick="decideApproval({{ item.id }}, 'rejected')">拒绝</button>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}<p class="muted">暂无审批请求。</p>{% endif %}
+      <div class="side-form">
+        <label for="approvalGate">审批动作</label>
+        <select id="approvalGate">
+          {% for flag in risk_flags %}<option value="{{ flag.key }}">{{ flag.label }}</option>{% endfor %}
+        </select>
+        <label for="approvalReason">原因</label>
+        <input id="approvalReason" placeholder="要老板批准什么？">
+        <button class="btn btn-secondary btn-small" onclick="createApproval()">发起审批</button>
+      </div>
+    </section>
+
+    <section class="section-card compact-card">
+      <p class="eyebrow">结构化交接</p>
+      <h2>岗位交接</h2>
+      {% if task.handoffs %}
+        {% for item in task.handoffs %}
+        <div class="side-item">
+          <strong>{{ item.from_role_name or '未分配' }} → {{ item.to_role_name }}</strong>
+          <span class="pill">{{ handoff_status_labels.get(item.status, item.status) }}</span>
+          <p>{{ item.reason }}</p>
+          {% if item.objective %}<div class="small muted">目标：{{ item.objective }}</div>{% endif %}
+          {% if item.constraints %}<div class="small muted">约束：{{ item.constraints }}</div>{% endif %}
+          {% if item.status == 'pending' %}
+          <div class="field-actions">
+            <button class="btn btn-primary btn-small" onclick="decideHandoff({{ item.id }}, 'approved')">确认接手</button>
+            <button class="btn btn-danger btn-small" onclick="decideHandoff({{ item.id }}, 'rejected')">拒绝</button>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}<p class="muted">暂无交接。</p>{% endif %}
+      <div class="side-form">
+        <label for="handoffRole">接手岗位</label>
+        <select id="handoffRole">
+          {% for role in roles %}<option value="{{ role.id }}">{{ role.name }}</option>{% endfor %}
+        </select>
+        <label for="handoffReason">交接原因</label>
+        <input id="handoffReason" placeholder="为什么交给这位同事？">
+        <label for="handoffObjective">目标</label>
+        <input id="handoffObjective" placeholder="接手后要交付什么？">
+        <label for="handoffConstraints">约束 / 禁止项</label>
+        <input id="handoffConstraints" placeholder="例：只读、只用免费额度。">
+        <button class="btn btn-secondary btn-small" onclick="createHandoff()">发起交接</button>
+      </div>
+    </section>
+
+    <section class="section-card compact-card">
+      <p class="eyebrow">贴回结果</p>
+      <h2>登记一次交付</h2>
+      <div class="side-form">
+        <label for="delivery-actor">交付岗位</label>
+        <input id="delivery-actor" value="{{ task.owner_name or '' }}" placeholder="谁交的">
+        <label for="delivery-summary">交付说明 <span class="required">*</span></label>
+        <textarea id="delivery-summary" rows="4" placeholder="写清做了什么、主要结论、没解决什么。"></textarea>
+        <label for="delivery-path">产物路径（可选）</label>
+        <input id="delivery-path" placeholder="例：.\data\runs\...\report.md">
+        <button class="btn btn-primary" onclick="registerDelivery()">登记交付</button>
+      </div>
+      <p class="hint">执行中的任务登记交付后，会自动进入“待复核”。</p>
+    </section>
+
+    <section class="section-card compact-card">
+      <p class="eyebrow">产物</p>
+      <h2>已归档产物</h2>
+      {% if task.artifacts %}
+        {% for art in task.artifacts %}
+        <div class="side-item"><strong>{{ art.kind }}</strong><div class="mono small">{{ art.path }}</div><p>{{ art.summary }}</p></div>
+        {% endfor %}
+      {% else %}<p class="muted">还没有登记产物。</p>{% endif %}
+    </section>
+
+    {% if task.runs %}
+    <section class="section-card compact-card">
+      <p class="eyebrow">自动执行</p><h2>运行记录</h2>
+      {% for run in task.runs %}
+      <div class="side-item">
+        <strong>{{ run.adapter }}</strong> <span class="status status-{{ run.status }}">{{ run.status }}</span>
+        <div class="small muted">模型 {{ run.model or "未知" }} · 退出码 {{ run.exit_code if run.exit_code is not none else "—" }} · tokens {{ run.total_tokens if run.total_tokens is not none else "—" }} · 用时 {{ run.duration_ms if run.duration_ms is not none else "—" }} ms</div>
+        {% if run.error_type %}<div class="risk-chip">{{ run.error_type }}</div>{% endif %}
+        {% if run.error_message %}<p class="pre-line">{{ run.error_message }}</p>{% endif %}
+        {% if run.log_path %}<div class="mono small">{{ run.log_path }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function doTransition(button) {
+  const action = button.dataset.action;
+  const label = button.dataset.label;
+  const needsReason = button.dataset.needsReason === '1';
+  const message = needsReason ? document.getElementById('transition-message').value.trim() : '';
+  if (needsReason && !message) {
+    showToast('打回或退回必须写原因', true);
+    document.getElementById('transition-message').focus();
+    return;
+  }
+  const res = await postJson('/api/tasks/{{ task.id }}/transition', {action, message, actor: '老板'});
+  if (!res.ok) { showToast(res.data.detail || '流转失败', true); return; }
+  if (res.data.run) { showToast(label + '成功，豆包正在调用模型…'); }
+  else { showToast(label + '成功'); }
+  setTimeout(() => window.location.reload(), 250);
+}
+
+async function runDoubao() {
+  const res = await postJson('/api/tasks/{{ task.id }}/run', {});
+  if (!res.ok) { showToast(res.data.detail || '启动豆包失败', true); return; }
+  showToast('豆包开始执行，完成后会自动出现在时间线');
+  setTimeout(() => window.location.reload(), 500);
+}
+
+async function generatePacket() {
+  const res = await postJson('/api/tasks/{{ task.id }}/packet', {});
+  if (!res.ok) { showToast(res.data.detail || '生成失败', true); return; }
+  document.getElementById('packetBox').value = res.data.packet;
+  showToast('任务包已生成，可复制使用');
+}
+
+async function copyPacket() {
+  const box = document.getElementById('packetBox');
+  if (!box.value.trim()) { showToast('先点“生成 / 刷新任务包”', true); return; }
+  await copyText(box.value);
+  showToast('任务包已复制');
+}
+
+async function registerDelivery() {
+  const payload = {
+    actor: document.getElementById('delivery-actor').value.trim(),
+    summary: document.getElementById('delivery-summary').value.trim(),
+    artifact_path: document.getElementById('delivery-path').value.trim()
+  };
+  if (!payload.summary) { showToast('交付说明不能为空', true); return; }
+  const res = await postJson('/api/tasks/{{ task.id }}/deliveries', payload);
+  if (!res.ok) { showToast(res.data.detail || '登记失败', true); return; }
+  showToast('交付已登记');
+  setTimeout(() => window.location.reload(), 250);
+}
+
+async function moveToTrash() {
+  const reason = await openAppConfirm({
+    title: '移入回收站',
+    message: '任务会从看板隐藏，可随时在回收站恢复。',
+    inputLabel: '删除原因（可选）',
+    placeholder: '例：重复任务 / 不再需要',
+    confirmText: '移入回收站',
+    danger: true
+  });
+  if (reason === null) return;
+  const res = await postJson('/api/tasks/{{ task.id }}/delete', {reason: reason.trim(), actor: '老板'});
+  if (!res.ok) { showToast(res.data.detail || '移入回收站失败', true); return; }
+  window.location.href = '/recycle-bin';
+}
+
+async function savePlan() {
+  const content = document.getElementById('planInput').value.trim();
+  if (!content) { showToast('计划内容不能为空', true); return; }
+  const res = await postJson('/api/tasks/{{ task.id }}/plans', {content, actor: '老板'});
+  if (!res.ok) { showToast(res.data.detail || '保存计划失败', true); return; }
+  showToast('计划草稿已保存');
+  setTimeout(() => window.location.reload(), 200);
+}
+
+async function decidePlan(planId, decision) {
+  const note = await openAppConfirm({
+    title: decision === 'approved' ? '批准这份计划？' : '驳回这份计划？',
+    message: decision === 'approved' ? '批准后这份计划会成为当前执行计划。' : '驳回后这份计划不会生效。',
+    inputLabel: '说明（可选）',
+    confirmText: decision === 'approved' ? '批准' : '驳回',
+    danger: decision === 'rejected'
+  });
+  if (note === null) return;
+  const res = await postJson('/api/plans/' + planId + '/decide', {decision, note: note.trim(), actor: '老板'});
+  if (!res.ok) { showToast(res.data.detail || '计划审批失败', true); return; }
+  window.location.reload();
+}
+
+async function buildContext() {
+  const res = await postJson('/api/tasks/{{ task.id }}/context', {});
+  if (!res.ok) { showToast(res.data.detail || '生成上下文失败', true); return; }
+  document.getElementById('contextBox').value = res.data.snapshot.content || '';
+  showToast('最小上下文已刷新');
+}
+
+async function createApproval() {
+  const gateType = document.getElementById('approvalGate').value;
+  const reason = document.getElementById('approvalReason').value.trim();
+  if (!reason) { showToast('审批原因不能为空', true); return; }
+  const res = await postJson('/api/tasks/{{ task.id }}/approvals', {
+    gate_type: gateType,
+    reason,
+    requested_by: '老板'
+  });
+  if (!res.ok) { showToast(res.data.detail || '发起审批失败', true); return; }
+  window.location.reload();
+}
+
+async function decideApproval(approvalId, decision) {
+  const note = await openAppConfirm({
+    title: decision === 'approved' ? '批准这次动作？' : '拒绝这次动作？',
+    message: '只对这一次具体审批生效。',
+    inputLabel: '说明（可选）',
+    confirmText: decision === 'approved' ? '批准' : '拒绝',
+    danger: decision === 'rejected'
+  });
+  if (note === null) return;
+  const res = await postJson('/api/approvals/' + approvalId + '/decide', {decision, note: note.trim(), actor: '老板'});
+  if (!res.ok) { showToast(res.data.detail || '审批失败', true); return; }
+  window.location.reload();
+}
+
+async function createHandoff() {
+  const payload = {
+    to_role_id: Number(document.getElementById('handoffRole').value),
+    reason: document.getElementById('handoffReason').value.trim(),
+    objective: document.getElementById('handoffObjective').value.trim(),
+    constraints: document.getElementById('handoffConstraints').value.trim(),
+    actor: '老板'
+  };
+  if (!payload.reason) { showToast('交接原因不能为空', true); return; }
+  const res = await postJson('/api/tasks/{{ task.id }}/handoffs', payload);
+  if (!res.ok) { showToast(res.data.detail || '发起交接失败', true); return; }
+  window.location.reload();
+}
+
+async function decideHandoff(handoffId, decision) {
+  const note = await openAppConfirm({
+    title: decision === 'approved' ? '确认交接？' : '拒绝交接？',
+    message: decision === 'approved' ? '确认后这位同事会成为新的主负责人。' : '拒绝后主负责人不变。',
+    inputLabel: '说明（可选）',
+    confirmText: decision === 'approved' ? '确认接手' : '拒绝',
+    danger: decision === 'rejected'
+  });
+  if (note === null) return;
+  const res = await postJson('/api/handoffs/' + handoffId + '/decide', {decision, note: note.trim(), actor: '老板'});
+  if (!res.ok) { showToast(res.data.detail || '交接确认失败', true); return; }
+  window.location.reload();
+}
+
+function updateLocalDefaults() {
+  const select = document.getElementById('localAction');
+  if (!select) return;
+  const option = select.options[select.selectedIndex];
+  const paramsBox = document.getElementById('localParams');
+  const input = document.getElementById('localInput');
+  try { paramsBox.value = JSON.stringify(JSON.parse(option.dataset.default || '{}'), null, 2); }
+  catch (err) { paramsBox.value = '{}'; }
+  const needsInput = option.dataset.requiresInput !== '0';
+  input.disabled = !needsInput;
+  if (!needsInput) input.value = '';
+}
+
+async function runLocalWorkflow() {
+  const action = document.getElementById('localAction').value;
+  const inputPath = document.getElementById('localInput').value.trim();
+  const rawParams = document.getElementById('localParams').value.trim() || '{}';
+  let params;
+  try { params = JSON.parse(rawParams); }
+  catch (err) { showToast('参数不是有效 JSON', true); return; }
+  if (params === null || Array.isArray(params) || typeof params !== 'object') {
+    showToast('参数需要是 JSON 对象，例如 {"mode":"silence"}', true);
+    return;
+  }
+  const execute = !document.getElementById('localDryRun').checked;
+  const res = await postJson('/api/tasks/{{ task.id }}/run-local', {action, input_path: inputPath, params, execute});
+  if (!res.ok) { showToast(res.data.detail || '启动本地工作流失败', true); return; }
+  showToast(execute ? '本地工作流已启动' : '本地预演已启动');
+  setTimeout(() => window.location.reload(), 500);
+}
+if (document.getElementById('localAction')) updateLocalDefaults();
+{% if has_running_run %}setTimeout(() => window.location.reload(), 3000);{% endif %}
+</script>
+{% endblock %}
